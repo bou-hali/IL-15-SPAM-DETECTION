@@ -1,0 +1,125 @@
+# ==============================================================================
+# .gitignore - IL-15-SPAM-DETECTION
+# ==============================================================================
+
+# --- Variables d'environnement & Secrets ---
+.env
+*.env
+!.env.example
+*.pem
+*.key
+credentials.json
+secrets.yaml
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# --- Environnements virtuels ---
+venv/
+.venv/
+env/
+.env/
+ENV/
+env.bak/
+venv.bak/
+
+# --- IDEs & Éditeurs ---
+.vscode/
+!.vscode/settings.json
+!.vscode/launch.json
+.idea/
+*.sublime-project
+*.sublime-workspace
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# --- Jupyter & Notebooks ---
+.ipynb_checkpoints
+*/.ipynb_checkpoints/*
+*.ipynb_checkpoints
+
+# --- Datasets volumineux & Données locales ---
+# ATTENTION : Ne jamais commiter de volumineux jeux de données dans Git
+*.csv
+*.tsv
+*.tar.gz
+*.tgz
+*.zip
+*.gz
+*.parquet
+*.orc
+*.avro
+*.hudi
+*.jsonl
+/01-ingestion-kafka/datasets/*
+!/01-ingestion-kafka/datasets/.gitkeep
+/01-ingestion-kafka/data/*
+!/01-ingestion-kafka/data/.gitkeep
+
+# Enron Dataset & SMS Spam Collection locaux
+*enron*
+*SMS*
+*spam*collection*
+
+# --- Data Lake & Apache Hudi (Stockage local) ---
+/02-storage-hudi/data-lake/*
+!/02-storage-hudi/data-lake/.gitkeep
+.hoodie/
+*.hoodie
+.hoodie_partition_metadata
+
+# --- Apache Spark ---
+derby.log
+metastore_db/
+spark-warehouse/
+checkpoint/
+checkpoints/
+*.checkpoint
+/03-spark-ml/models/*
+!/03-spark-ml/models/.gitkeep
+
+# --- Apache Kafka & Zookeeper (données locales Docker/standalone) ---
+kafka-logs/
+zookeeper-data/
+zookeeper-logs/
+
+# --- Apache Airflow ---
+airflow.cfg
+airflow.db
+airflow-webserver.pid
+/04-orchestration-dashboard/airflow/logs/
+/04-orchestration-dashboard/airflow/standalone_admin_password.txt
+
+# --- Apache Superset ---
+superset_home/
+.superset/
+
+# --- Logs & Fichiers temporaires ---
+*.log
+*.tmp
+*.temp
+logs/
+tmp/
+temp/

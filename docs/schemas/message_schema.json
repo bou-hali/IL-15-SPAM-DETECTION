@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SpamDetectionMessage",
+  "description": "Schéma JSON commun obligatoire pour tous les messages publiés sur le topic Kafka 'messages'",
+  "type": "object",
+  "required": [
+    "message_id",
+    "source",
+    "sender",
+    "recipient",
+    "subject",
+    "text",
+    "label",
+    "event_time",
+    "ingestion_time"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "description": "Identifiant unique du message (format UUID v4 recommandé, ex: '550e8400-e29b-41d4-a716-446655440000')"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "sms_spam_collection",
+        "enron_email_dataset"
+      ],
+      "description": "Source exacte des données d'origine"
+    },
+    "sender": {
+      "type": ["string", "null"],
+      "description": "Identifiant ou adresse de l'expéditeur (email ou numéro). Null si indisponible."
+    },
+    "recipient": {
+      "type": ["string", "null"],
+      "description": "Identifiant ou adresse du destinataire (email ou numéro). Null si indisponible."
+    },
+    "subject": {
+      "type": ["string", "null"],
+      "description": "Objet ou titre du message (présent pour les emails Enron, null pour les SMS)."
+    },
+    "text": {
+      "type": "string",
+      "description": "Corps textuel brut du message à analyser pour la détection de spam."
+    },
+    "label": {
+      "type": ["string", "null"],
+      "enum": [
+        "spam",
+        "ham",
+        null
+      ],
+      "description": "Étiquette d'apprentissage ou de test ('spam', 'ham', ou null si non étiqueté). Important : les emails Enron ont par défaut un label null."
+    },
+    "event_time": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "Horodatage d'émission ou de réception d'origine du message au format ISO 8601 (ex: '2026-11-21T20:00:00Z'). Null si absent."
+    },
+    "ingestion_time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Horodatage précis auquel le message a été injecté dans le topic Kafka 'messages' au format ISO 8601 (obligatoire, non null)."
+    }
+  },
+  "additionalProperties": false
+}
