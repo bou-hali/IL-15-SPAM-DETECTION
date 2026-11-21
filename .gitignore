@@ -123,3 +123,11 @@ superset_home/
 logs/
 tmp/
 temp/
+
+# Additional local databases and model artifacts
+*.db
+*.sqlite
+*.sqlite3
+*.model
+*.pkl
+*.joblib
