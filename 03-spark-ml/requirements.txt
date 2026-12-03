@@ -1,5 +1,8 @@
-# Dépendances pour le module 03-spark-ml
-pyspark>=3.5.0
+# Dépendances Python pour le module 03-spark-ml
+# Alignées avec 02-storage-hudi (Python 3.11, Apache Spark 3.5.1, Apache Hudi 0.15.0)
+pyspark==3.5.1
 numpy>=1.24.0
 scikit-learn>=1.3.0
+python-dotenv>=1.0.0
+jsonschema>=4.21.0
 pytest>=7.4.0
