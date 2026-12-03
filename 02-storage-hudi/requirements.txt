@@ -1,0 +1,8 @@
+# Dépendances Python pour le module 02-storage-hudi
+# Alignées avec 03-spark-ml (pyspark>=3.5.0) et 01-ingestion-kafka (confluent-kafka>=2.3.0)
+
+pyspark==3.5.1
+python-dotenv>=1.0.0
+jsonschema>=4.21.0
+confluent-kafka>=2.3.0
+pytest>=7.4.0
