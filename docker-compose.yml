@@ -1,32 +1,3 @@
-# ==============================================================================
-# docker-compose.yml - IL-15-SPAM-DETECTION
-# ==============================================================================
-# ATTENTION : Ce fichier représente l'emplacement réservé à la configuration
-# commune qui sera construite et validée collectivement par les 4 étudiants.
-#
-# Services prévus à intégrer conjointement :
-#
-# 1. Messagerie & Streaming (Étudiant 1 & Commun) :
-#    - zookeeper / kafka-kraft : Broker Apache Kafka (port externe 9092, topic: 'messages')
-#    - kafka-ui : Console visuelle pour inspecter le topic 'messages' (port 8085)
-#
-# 2. Stockage Data Lake (Étudiant 2 & Commun) :
-#    - minio (ou volume local persistant) : Stockage objet S3-compatible pour les tables Hudi
-#    - hudi-deltastreamer (ou container d'ingestion Spark/Hudi)
-#
-# 3. Traitement Distribué & ML (Étudiant 3 & Commun) :
-#    - spark-master : Maître du cluster Spark (ports 7077, UI 8080)
-#    - spark-worker : Nœud de calcul distribué (ports 8081)
-#
-# 4. Orchestration & Restitution (Étudiant 4 & Commun) :
-#    - postgres : Base de données métadonnées pour Airflow et Superset (port 5432)
-#    - airflow-webserver & airflow-scheduler : Ordonnancement des pipelines (port 8082)
-#    - superset : Visualisation des KPIs et détection de spam (port 8088)
-#
-# ==============================================================================
-
-version: '3.8'
-
 networks:
   spam-detection-network:
     name: spam-detection-network
@@ -39,10 +10,38 @@ volumes:
   superset_home:
 
 services:
-  # Configuration technique à valider et implémenter en équipe lors du jalon d'intégration
-  placeholder:
-    image: alpine:latest
-    container_name: spam_detection_placeholder
-    command: ["echo", "Docker Compose partagé en cours de définition collaborative"]
+  kafka:
+    image: apache/kafka:latest
+    container_name: spam_detection_kafka
+    ports:
+      - "9092:9092"
+      - "9094:9094"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    networks:
+      - spam-detection-network
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: spam_detection_kafka_ui
+    ports:
+      - "8085:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    depends_on:
+      - kafka
     networks:
       - spam-detection-network
