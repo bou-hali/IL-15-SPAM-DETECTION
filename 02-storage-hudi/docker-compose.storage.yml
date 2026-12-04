@@ -1,0 +1,67 @@
+# ==============================================================================
+# docker-compose.storage.yml - Environnement autonome du module 02-storage-hudi
+# ==============================================================================
+# Permet d'exécuter et tester Spark 3.5.1 + Apache Hudi 0.15.0 + Kafka 3.7.1
+# avec Java 17 et Python 3.11 sans modifier le docker-compose.yml racine.
+# ==============================================================================
+
+networks:
+  spam-detection-network:
+    name: spam-detection-network
+    driver: bridge
+
+services:
+  kafka:
+    image: apache/kafka:3.7.1
+    container_name: il15_storage_kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - spam-detection-network
+
+  hudi-spark:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: il15_storage_hudi_spark
+    environment:
+      DATA_LAKE_ROOT: /workspace/02-storage-hudi/data-lake
+      KAFKA_INTERNAL_BROKER: kafka:29092
+      KAFKA_TOPIC_MESSAGES: messages
+      KAFKA_CONSUMER_GROUP_HUDI: hudi-storage-group
+      KAFKA_AUTO_OFFSET_RESET: earliest
+      HUDI_BASE_PATH: /workspace/02-storage-hudi/data-lake/bronze/messages
+      HUDI_TABLE_NAME: bronze_messages
+      HUDI_STORAGE_TYPE: COPY_ON_WRITE
+      HUDI_RECORD_KEY_FIELD: message_id
+      HUDI_PARTITION_FIELD: source
+      HUDI_PRECOMBINE_FIELD: ingestion_time
+      SPARK_MASTER: local[*]
+      SPARK_LOG_LEVEL: WARN
+      SPARK_UI_ENABLED: "false"
+    volumes:
+      - .:/workspace/02-storage-hudi
+      - ../docs/schemas:/workspace/docs/schemas:ro
+    networks:
+      - spam-detection-network
+    tty: true
+    stdin_open: true
