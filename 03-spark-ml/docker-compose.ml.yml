@@ -1,0 +1,41 @@
+# ==============================================================================
+# docker-compose.ml.yml - Environnement autonome du module 03-spark-ml
+# ==============================================================================
+# Exécute Spark 3.5.1 + Apache Hudi 0.15.0 + Python 3.11 + OpenJDK 17
+# sans modifier le Module 02 ni le docker-compose.yml racine.
+# ==============================================================================
+
+networks:
+  spam-detection-network:
+    name: spam-detection-network
+    driver: bridge
+
+services:
+  spark-ml:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: il15_spark_ml
+    environment:
+      DATA_LAKE_ROOT: /opt/data-lake
+      HUDI_SILVER_BASE_PATH: /opt/data-lake/silver/messages
+      HUDI_SILVER_TABLE_NAME: silver_messages
+      HUDI_GOLD_PREDICTIONS_BASE_PATH: /opt/data-lake/gold/ml_predictions
+      HUDI_GOLD_PREDICTIONS_TABLE_NAME: gold_ml_predictions
+      SPARK_ML_MODEL_PATH: /workspace/03-spark-ml/models/spam_classifier_pipeline
+      SPARK_ML_METRICS_PATH: /workspace/03-spark-ml/models/metrics.json
+      SPARK_CHECKPOINT_DIR: /opt/data-lake/checkpoints/spark_ml_streaming
+      KAFKA_INTERNAL_BROKER: kafka:29092
+      KAFKA_TOPIC_MESSAGES: messages
+      KAFKA_CONSUMER_GROUP_SPARK: spark-streaming-group
+      SPARK_MASTER: local[*]
+      SPARK_LOG_LEVEL: WARN
+      SPARK_UI_ENABLED: "false"
+    volumes:
+      - .:/workspace/03-spark-ml
+      - ../02-storage-hudi/data-lake:/opt/data-lake
+      - ../docs/schemas:/workspace/docs/schemas:ro
+    networks:
+      - spam-detection-network
+    tty: true
+    stdin_open: true
