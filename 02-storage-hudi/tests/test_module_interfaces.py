@@ -8,10 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import jsonschema
-import pytest
-from confluent_kafka import Producer
 
-from configs.spark_config import create_spark_session
 from configs.storage_config import (
     BRONZE_MESSAGE_JSON_SCHEMA,
     get_bronze_hudi_options,
@@ -22,6 +19,7 @@ from scripts.hudi_operations import read_hudi_table, upsert_records
 from scripts.kafka_to_bronze import run_kafka_to_bronze
 from scripts.silver_to_gold import run_silver_to_gold
 from scripts.validate_storage import validate_all_layers
+from tests.conftest import produce_kafka_messages
 
 SCHEMA_PATH = Path("/workspace/docs/schemas/message_schema.json")
 if not SCHEMA_PATH.exists():
@@ -52,7 +50,7 @@ def test_global_simple_index_enforces_cross_partition_uniqueness(spark, tmp_path
     assert rows[0]["text"] == "moved source"
 
 
-def test_end_to_end_interfaces_with_modules_01_03_04(spark, tmp_path):
+def test_end_to_end_interfaces_with_modules_01_03_04(spark, tmp_path, kafka_ready):
     """Verify contract with Module 01 JSON Schema, Module 03 ML filtering, and Module 04 Gold KPIs."""
     assert SCHEMA_PATH.is_file(), f"Shared schema missing at {SCHEMA_PATH}"
     shared_schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -101,10 +99,11 @@ def test_end_to_end_interfaces_with_modules_01_03_04(spark, tmp_path):
     topic = f"interface_messages_{uuid.uuid4().hex[:8]}"
     cfg = replace(get_storage_config(str(tmp_path)), kafka_topic_messages=topic)
 
-    producer = Producer({"bootstrap.servers": cfg.kafka_bootstrap_servers})
-    for msg in contract_messages:
-        producer.produce(topic, value=json.dumps(msg).encode("utf-8"))
-    assert producer.flush(15) == 0
+    produce_kafka_messages(
+        cfg.kafka_bootstrap_servers,
+        topic,
+        [json.dumps(msg) for msg in contract_messages],
+    )
 
     # Full Medallion execution: Kafka -> Bronze -> Silver -> Gold -> Validate
     run_kafka_to_bronze(spark, cfg, available_now=True)

@@ -9,24 +9,15 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from confluent_kafka import Producer
 from pyspark.sql import Row
 
-from configs.spark_config import create_spark_session
 from configs.storage_config import get_storage_config
 from scripts.hudi_operations import read_hudi_table
 from scripts.kafka_to_bronze import (
     run_kafka_to_bronze,
     split_valid_and_invalid_bronze,
 )
-
-
-def _produce_messages(bootstrap_servers: str, topic: str, payloads: list[str]) -> None:
-    producer = Producer({"bootstrap.servers": bootstrap_servers})
-    for idx, payload in enumerate(payloads):
-        producer.produce(topic, value=payload.encode("utf-8"))
-    remaining = producer.flush(15)
-    assert remaining == 0, f"{remaining} Kafka message(s) failed to flush"
+from tests.conftest import produce_kafka_messages
 
 
 def test_split_valid_and_invalid_bronze_unit(spark):
@@ -112,7 +103,7 @@ def test_split_valid_and_invalid_bronze_unit(spark):
     ]
 
 
-def test_kafka_to_bronze_streaming_valid_and_dlq(spark, tmp_path):
+def test_kafka_to_bronze_streaming_valid_and_dlq(spark, tmp_path, kafka_ready):
     """Integration test: real Kafka -> Bronze Hudi upsert, metadata, deduplication, and DLQ."""
     topic = f"test_messages_{uuid.uuid4().hex[:8]}"
     cfg = replace(get_storage_config(str(tmp_path)), kafka_topic_messages=topic)
@@ -173,7 +164,7 @@ def test_kafka_to_bronze_streaming_valid_and_dlq(spark, tmp_path):
         "{bad-json",
         json.dumps({"message_id": "bad-src", "source": "telegram", "text": "wrong", "ingestion_time": "2026-12-01T10:04:00Z"}),
     ]
-    _produce_messages(cfg.kafka_bootstrap_servers, topic, payloads)
+    produce_kafka_messages(cfg.kafka_bootstrap_servers, topic, payloads)
 
     run_kafka_to_bronze(spark, cfg, available_now=True)
 
@@ -191,14 +182,14 @@ def test_kafka_to_bronze_streaming_valid_and_dlq(spark, tmp_path):
     assert sorted(r["error_reason"] for r in dlq_rows) == ["INVALID_OR_MISSING_SOURCE", "MALFORMED_JSON"]
 
 
-def test_kafka_to_bronze_checkpoint_recovery_and_fault_idempotence(spark, tmp_path):
+def test_kafka_to_bronze_checkpoint_recovery_and_fault_idempotence(spark, tmp_path, kafka_ready):
     """Integration test: crash after Hudi commit and before Spark commit recovers idempotently."""
     topic = f"test_recovery_{uuid.uuid4().hex[:8]}"
     cfg = replace(get_storage_config(str(tmp_path)), kafka_topic_messages=topic)
     commits_dir = Path(cfg.checkpoint_bronze_path) / "commits"
 
     # Batch 0: initial healthy batch
-    _produce_messages(
+    produce_kafka_messages(
         cfg.kafka_bootstrap_servers,
         topic,
         [
@@ -221,7 +212,7 @@ def test_kafka_to_bronze_checkpoint_recovery_and_fault_idempotence(spark, tmp_pa
     assert [f for f in sorted(os.listdir(commits_dir)) if not f.startswith(".")] == ["0"]
 
     # Batch 1: simulate crash right after Hudi commit and before Spark checkpoint commit
-    _produce_messages(
+    produce_kafka_messages(
         cfg.kafka_bootstrap_servers,
         topic,
         [
@@ -259,7 +250,7 @@ def test_kafka_to_bronze_checkpoint_recovery_and_fault_idempotence(spark, tmp_pa
     assert spark.read.json(f"{cfg.dlq_bronze_path}/batch_1").count() == 1
 
     # Batch 2 after recovery: continues seamlessly from checkpoint offset
-    _produce_messages(
+    produce_kafka_messages(
         cfg.kafka_bootstrap_servers,
         topic,
         [
