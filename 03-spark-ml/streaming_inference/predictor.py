@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, Sequence
 
 from pyspark.ml import PipelineModel
-from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import (
     ArrayType,
@@ -58,25 +58,76 @@ REQUIRED_INPUT_COLUMNS = (
 )
 
 
-def _empty_to_null(col_expr: F.Column) -> F.Column:
+def _empty_to_null(col_expr: Column) -> Column:
     """Trim string column and convert empty/whitespace-only strings to SQL NULL (matches Module 02)."""
     trimmed = F.trim(col_expr)
     return F.when(trimmed.isNull() | (trimmed == ""), F.lit(None).cast(StringType())).otherwise(trimmed)
 
 
-def _normalize_text_field(col_expr: F.Column) -> F.Column:
+def _normalize_text_field(col_expr: Column) -> Column:
     """Collapse consecutive whitespace and convert empty values to SQL NULL (matches Module 02)."""
     return _empty_to_null(F.regexp_replace(col_expr, r"\s+", " "))
+
+
+def _parse_timestamp_col(df: DataFrame, col_name: str) -> Column:
+    """Parse StringType ISO 8601 timestamps or cast existing TimestampType safely to UTC."""
+    col_type = df.schema[col_name].dataType
+    if isinstance(col_type, StringType):
+        return F.to_timestamp(_empty_to_null(F.col(col_name)))
+    return F.col(col_name).cast(TimestampType())
+
+
+def _parse_iso_timestamp(value: Any, field_name: str, required: bool) -> datetime | None:
+    """Parse an ISO 8601 string or datetime into UTC datetime aligned with Module 02 rules."""
+    if value is None:
+        return datetime.now(timezone.utc) if required else None
+
+    if isinstance(value, datetime):
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned:
+            if required:
+                raise ValueError(f"Invalid empty ISO 8601 timestamp for required field '{field_name}'.")
+            return None
+        try:
+            iso_str = f"{cleaned[:-1]}+00:00" if cleaned.endswith("Z") else cleaned
+            parsed = datetime.fromisoformat(iso_str)
+            return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
+        except ValueError as exc:
+            if required:
+                raise ValueError(f"Invalid ISO 8601 timestamp for '{field_name}': {value!r}") from exc
+            # Match Module 02 bronze_to_silver behavior: invalid optional event_time -> NULL
+            return None
+
+    if required:
+        raise ValueError(f"Unsupported type for '{field_name}': {type(value).__name__}")
+    return None
+
+
+def _vector_to_array(col: Column) -> Column:
+    """Convert Spark ML VectorUDT column to ArrayType(DoubleType()) using native JVM Catalyst."""
+    spark = SparkSession.getActiveSession()
+    if spark is not None and spark.sparkContext._jvm is not None:
+        jvm = spark.sparkContext._jvm
+        return Column(jvm.org.apache.spark.ml.functions.vector_to_array(col._jc, "float64"))
+
+    fallback_udf = F.udf(
+        lambda vec: [float(x) for x in vec.toArray()] if vec is not None else [],
+        ArrayType(DoubleType()),
+    )
+    return fallback_udf(col)
 
 
 def prepare_new_messages_df(
     df: DataFrame,
     include_subject: bool = True,
 ) -> DataFrame:
-    """Validate required contract columns and normalize source, label, and text identically to Module 02.
+    """Validate required contract columns and normalize source, label, timestamps, and text.
 
     Raises ValueError if required columns from the Module 02 / Kafka contract are missing.
-    Filters out records with invalid source or empty message_id/text/ingestion_time.
+    Filters out records with invalid source or empty/invalid message_id, text, or ingestion_time.
     """
     missing_cols = [col for col in REQUIRED_INPUT_COLUMNS if col not in df.columns]
     if missing_cols:
@@ -93,6 +144,9 @@ def prepare_new_messages_df(
         raw_label_norm,
     ).otherwise(F.lit(None).cast(StringType()))
 
+    parsed_event_time = _parse_timestamp_col(df, "event_time")
+    parsed_ingestion_time = _parse_timestamp_col(df, "ingestion_time")
+
     normalized = (
         df.withColumn("message_id", _empty_to_null(F.col("message_id")))
         .withColumn("source", F.lower(_empty_to_null(F.col("source"))))
@@ -102,8 +156,8 @@ def prepare_new_messages_df(
         .withColumn("text", _normalize_text_field(F.col("text")))
         .withColumn("label", clean_label)
         .withColumn("is_labeled", clean_label.isNotNull().cast(BooleanType()))
-        .withColumn("event_time", F.col("event_time").cast(TimestampType()))
-        .withColumn("ingestion_time", F.col("ingestion_time").cast(TimestampType()))
+        .withColumn("event_time", parsed_event_time)
+        .withColumn("ingestion_time", parsed_ingestion_time)
         .filter(F.col("message_id").isNotNull())
         .filter(F.col("source").isNotNull() & F.col("source").isin(valid_sources_list))
         .filter(F.col("text").isNotNull())
@@ -114,19 +168,13 @@ def prepare_new_messages_df(
     return prepare_text_column(normalized, include_subject=include_subject, output_col="prepared_text")
 
 
-_probability_to_array = F.udf(
-    lambda vec: [float(x) for x in vec.toArray()] if vec is not None else [],
-    ArrayType(DoubleType()),
-)
-
-
 def format_predictions_for_gold(
     scored_df: DataFrame,
     model_name: str = "spam_classifier",
     model_version: str = "v1",
 ) -> DataFrame:
     """Map Spark MLlib prediction & probability columns into GOLD_PREDICTIONS_SCHEMA."""
-    probs = _probability_to_array(F.col("probability"))
+    probs = _vector_to_array(F.col("probability"))
     ham_prob = probs.getItem(0).cast(DoubleType())
     spam_prob = probs.getItem(1).cast(DoubleType())
     pred_int = F.col("prediction").cast(IntegerType())
@@ -194,7 +242,7 @@ def predict_from_records(
     model_version: str = "v1",
     include_subject: bool = True,
 ) -> DataFrame:
-    """Score a sequence of contract-compliant message dictionaries using a loaded PipelineModel."""
+    """Score a sequence of contract-compliant message dicts (supporting ISO 8601 timestamps)."""
     if not records:
         return spark.createDataFrame([], schema=GOLD_PREDICTIONS_SCHEMA)
 
@@ -203,6 +251,11 @@ def predict_from_records(
         missing = [k for k in ("message_id", "source", "text") if not rec.get(k)]
         if missing:
             raise ValueError(f"Record missing required field(s): {missing}")
+
+        parsed_event = _parse_iso_timestamp(rec.get("event_time"), "event_time", required=False)
+        parsed_ingestion = _parse_iso_timestamp(
+            rec.get("ingestion_time"), "ingestion_time", required=True
+        )
         rows.append(
             (
                 str(rec["message_id"]),
@@ -212,8 +265,8 @@ def predict_from_records(
                 rec.get("subject"),
                 str(rec["text"]),
                 rec.get("label"),
-                rec.get("event_time"),
-                rec.get("ingestion_time") or datetime.now(timezone.utc),
+                parsed_event,
+                parsed_ingestion,
             )
         )
 

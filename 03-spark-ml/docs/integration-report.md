@@ -9,11 +9,12 @@
 
 ## 1. Synthèse exécutive
 
-Le socle **Phase 1 (Exploration Silver)** et **Phase 2 (Préparation NLP / Spark MLlib / Contrats Gold)** du Module `03-spark-ml` est **implémenté, vérifié statiquement et validé par 21 tests automatisés (`21 passed`, `0 failed`, `0 skipped`)** dans un conteneur Docker dédié (**Python 3.11.18**, **OpenJDK 17.0.21.1**, **Apache Spark 3.5.1 / Scala 2.12**, **Apache Hudi 0.15.0**).
+Le socle **Phase 1 (Exploration Silver)** et **Phase 2 (Préparation NLP / Spark MLlib / Contrats Gold)** du Module `03-spark-ml` est **implémenté, vérifié statiquement et validé par 30 tests automatisés (`30 passed`, `0 failed`, `0 skipped`)** dans le conteneur Docker existant (**Python 3.11.18**, **OpenJDK 17.0.21.1**, **Apache Spark 3.5.1 / Scala 2.12**, **Apache Hudi 0.15.0**, **NumPy 2.4.6**).
 
 > **Transparence sur l’état actuel** :
-> - **Aucun modèle n’a été entraîné ni évalué à ce jour**, car la table Hudi réelle `/opt/data-lake/silver/messages` n’existe pas encore sur l’environnement local.
-> - **Aucune donnée fictive d’entraînement n’a été générée**.
+> - **L’entraînement sur les données Silver réelles n’a pas encore été exécuté**, car la table Hudi réelle `/opt/data-lake/silver/messages` n’est pas encore disponible (aucun modèle officiel n’a donc été entraîné ni évalué).
+> - **Les 30 tests ont été exécutés avec succès dans l’image Docker existante contenant `NumPy 2.4.6`**, les fixtures synthétiques restant strictement isolées dans `tests/`.
+> - **La reconstruction Docker avec la contrainte `numpy>=1.24.0,<2.0.0` reste en attente** en raison d’un blocage réseau PyPI lors du téléchargement de `pyspark-3.5.1.tar.gz`.
 > - **L’intégration streaming Kafka (Phase 4)** n’a pas encore démarré et le connecteur Kafka n’est pas encore activé dans le `Dockerfile` du Module 03.
 > - **Aucun fichier des Modules 01, 02 ou 04 n’a été modifié**.
 
@@ -77,7 +78,7 @@ Une fois `/opt/data-lake/silver/messages` alimenté par les Modules 01 et 02 :
 # 1. Construire l'image Docker du Module 03 (Python 3.11 + Java 17 + Spark 3.5.1 + Hudi 0.15.0)
 docker compose -f 03-spark-ml/docker-compose.ml.yml build spark-ml
 
-# 2. Vérifier les tests unitaires et contrats Hudi (21/21)
+# 2. Vérifier les tests unitaires et contrats Hudi (30/30)
 docker compose -f 03-spark-ml/docker-compose.ml.yml run --rm spark-ml pytest -v -rs -o cache_dir=/tmp/pytest_cache tests/
 
 # 3. Exécuter l'exploration sur les données Silver réelles (schéma, classes, manquants, anomalies, doublons texte)
@@ -113,11 +114,12 @@ Les fichiers suivants, situés exclusivement dans `03-spark-ml/`, doivent être 
 | `03-spark-ml/streaming_inference/predictor.py` | Nouveau | Validation contrat Module 02, scoring nouveaux messages, écriture Hudi `gold/ml_predictions` |
 | `03-spark-ml/tests/__init__.py` | Nouveau | Package de tests |
 | `03-spark-ml/tests/conftest.py` | Nouveau | Fixture SparkSession unique (Hudi 0.15.0) et helpers Hudi `tmp_path` |
+| `03-spark-ml/tests/test_configs.py` | Nouveau | 2 tests configuration Spark (`include_kafka=False` par défaut) et checkpoints persistants |
 | `03-spark-ml/tests/test_data_loader.py` | Nouveau | 3 tests lecture Hudi, schéma et filtrage strict |
 | `03-spark-ml/tests/test_explore_silver.py` | Nouveau | 1 test rapport d’exploration complet |
-| `03-spark-ml/tests/test_feature_pipeline.py` | Nouveau | 6 tests pipelines NLP, `NaiveBayes` et `LogisticRegression` |
+| `03-spark-ml/tests/test_feature_pipeline.py` | Nouveau | 8 tests pipelines NLP, `NaiveBayes` et `LogisticRegression` (dont `fit()`/`transform()` isolés) |
 | `03-spark-ml/tests/test_gold_predictions_contract.py` | Nouveau | 1 test contrat Hudi `gold/ml_predictions` |
-| `03-spark-ml/tests/test_predictor.py` | Nouveau | 4 tests alignement `label`/`source` et formatage `GOLD_PREDICTIONS_SCHEMA` |
-| `03-spark-ml/tests/test_train_evaluate.py` | Nouveau | 6 tests déduplication, split, métriques, sauvegarde/chargement et garde-fous |
+| `03-spark-ml/tests/test_predictor.py` | Nouveau | 6 tests alignement `label`/`source`, timestamps ISO 8601, `NULL`, `vector_to_array` et formatage `GOLD_PREDICTIONS_SCHEMA` |
+| `03-spark-ml/tests/test_train_evaluate.py` | Nouveau | 9 tests déduplication, validation 2 classes (`spam`/`ham`), split, métriques, sauvegarde/rechargement et garde-fous |
 
 > **Exclusions Git conservées** : `03-spark-ml/models/` (à l’exception de `.gitkeep`), les données `/opt/data-lake` et les checkpoints restent exclus du versionnement via `.gitignore`.

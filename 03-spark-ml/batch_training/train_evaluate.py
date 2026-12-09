@@ -18,10 +18,12 @@ from batch_training.data_loader import filter_labeled_silver, read_silver_hudi
 from batch_training.feature_pipeline import (
     ClassifierAlgorithm,
     SUPPORTED_ALGORITHMS,
+    TokenizerType,
+    VectorizerType,
     build_ml_pipeline,
     prepare_text_column,
 )
-from configs.ml_config import MLConfig, get_ml_config
+from configs.ml_config import LABEL_TO_INDEX, MLConfig, get_ml_config
 from configs.spark_config import create_spark_session
 
 
@@ -93,12 +95,47 @@ def deduplicate_by_text(
     }
 
 
+def validate_binary_classes(
+    df: DataFrame,
+    context: str = "dataset",
+    label_col: str = "label_index",
+) -> Dict[str, int]:
+    """Ensure both 'ham' (0.0) and 'spam' (1.0) classes are present in df; raise ValueError otherwise."""
+    if label_col not in df.columns:
+        raise ValueError(f"Required label column '{label_col}' missing from {context}.")
+
+    rows = (
+        df.filter(F.col(label_col).isNotNull())
+        .groupBy(F.col(label_col).cast("double").alias("_lbl"))
+        .count()
+        .collect()
+    )
+    counts_by_idx = {float(r["_lbl"]): int(r["count"]) for r in rows}
+    ham_count = counts_by_idx.get(LABEL_TO_INDEX["ham"], 0)
+    spam_count = counts_by_idx.get(LABEL_TO_INDEX["spam"], 0)
+
+    missing = []
+    if ham_count == 0:
+        missing.append("ham")
+    if spam_count == 0:
+        missing.append("spam")
+
+    if missing:
+        raise ValueError(
+            f"Missing required class(es) {missing} in {context} "
+            f"(found ham={ham_count}, spam={spam_count}). Both 'spam' and 'ham' are mandatory."
+        )
+
+    return {"ham": ham_count, "spam": spam_count}
+
+
 def split_train_test(
     df: DataFrame,
     train_ratio: float = 0.8,
     seed: int = 42,
     stratified: bool = True,
     label_col: str = "label_index",
+    require_both_classes: bool = True,
 ) -> Tuple[DataFrame, DataFrame]:
     """Split a labeled DataFrame into (train_df, test_df), optionally stratified by label_index."""
     if not (0.0 < train_ratio < 1.0):
@@ -108,18 +145,27 @@ def split_train_test(
     if df.rdd.isEmpty():
         raise ValueError("Cannot split an empty DataFrame.")
 
+    if require_both_classes:
+        validate_binary_classes(df, context="input dataset before split", label_col=label_col)
+
     test_ratio = 1.0 - train_ratio
     if not stratified:
         train_df, test_df = df.randomSplit([train_ratio, test_ratio], seed=seed)
-        return train_df, test_df
+    else:
+        ham_df = df.filter(F.col(label_col) == F.lit(LABEL_TO_INDEX["ham"]))
+        spam_df = df.filter(F.col(label_col) == F.lit(LABEL_TO_INDEX["spam"]))
 
-    ham_df = df.filter(F.col(label_col) == F.lit(0.0))
-    spam_df = df.filter(F.col(label_col) == F.lit(1.0))
+        ham_train, ham_test = ham_df.randomSplit([train_ratio, test_ratio], seed=seed)
+        spam_train, spam_test = spam_df.randomSplit([train_ratio, test_ratio], seed=seed)
 
-    ham_train, ham_test = ham_df.randomSplit([train_ratio, test_ratio], seed=seed)
-    spam_train, spam_test = spam_df.randomSplit([train_ratio, test_ratio], seed=seed)
+        train_df = ham_train.unionByName(spam_train)
+        test_df = ham_test.unionByName(spam_test)
 
-    return ham_train.unionByName(spam_train), ham_test.unionByName(spam_test)
+    if require_both_classes:
+        validate_binary_classes(train_df, context="train split", label_col=label_col)
+        validate_binary_classes(test_df, context="test split", label_col=label_col)
+
+    return train_df, test_df
 
 
 def compute_binary_metrics_from_counts(tp: int, fp: int, tn: int, fn: int) -> Dict[str, Any]:
@@ -255,8 +301,13 @@ def train_and_evaluate(
     include_subject: bool = True,
     deduplicate_text: bool = True,
     drop_conflicting_labels: bool = True,
+    min_df: float = 2.0,
+    tokenizer_type: TokenizerType = "regex",
+    vectorizer_type: VectorizerType = "count_vectorizer",
+    use_idf: bool = True,
+    model_version: str = "v1",
 ) -> Dict[str, Any]:
-    """Load labeled Silver Hudi data, optionally deduplicate text, split, train, evaluate, and save."""
+    """Load labeled Silver Hudi data, validate classes, split, train, evaluate, and save."""
     silver_df = read_silver_hudi(spark, config.silver_base_path)
     labeled_df = filter_labeled_silver(silver_df)
     prepared_df = prepare_text_column(labeled_df, include_subject=include_subject)
@@ -283,39 +334,53 @@ def train_and_evaluate(
             if split_source_df.count() == 0:
                 raise ValueError("No records left after text deduplication.")
 
+        class_counts_before_split = validate_binary_classes(
+            split_source_df,
+            context="labeled silver dataset",
+            label_col="label_index",
+        )
+
         train_df, test_df = split_train_test(
             split_source_df,
             train_ratio=train_ratio,
             seed=seed,
             stratified=True,
+            require_both_classes=True,
         )
         train_df.cache()
         test_df.cache()
         try:
-            train_count = train_df.count()
-            test_count = test_df.count()
-            if train_count == 0 or test_count == 0:
-                raise ValueError(
-                    f"Invalid split sizes (train={train_count}, test={test_count})."
-                )
+            train_counts = validate_binary_classes(train_df, context="train split", label_col="label_index")
+            test_counts = validate_binary_classes(test_df, context="test split", label_col="label_index")
+            train_count = train_counts["ham"] + train_counts["spam"]
+            test_count = test_counts["ham"] + test_counts["spam"]
 
             results: Dict[str, Dict[str, Any]] = {}
             best_algorithm: str | None = None
             best_model: PipelineModel | None = None
-            best_f1 = -1.0
+            best_score_tuple: Tuple[float, float, float] = (-1.0, -1.0, -1.0)
 
             for algo in algorithms:
                 pipeline = build_ml_pipeline(
                     algorithm=algo,
                     include_subject=include_subject,
+                    tokenizer_type=tokenizer_type,
+                    vectorizer_type=vectorizer_type,
+                    use_idf=use_idf,
+                    min_df=min_df,
                 )
                 fitted_model = pipeline.fit(train_df)
                 preds_df = fitted_model.transform(test_df)
                 eval_metrics = evaluate_predictions(preds_df)
                 results[algo] = eval_metrics
 
-                if eval_metrics["f1_score"] > best_f1:
-                    best_f1 = eval_metrics["f1_score"]
+                score_tuple = (
+                    float(eval_metrics["f1_score"]),
+                    float(eval_metrics.get("roc_auc") or 0.0),
+                    float(eval_metrics["accuracy"]),
+                )
+                if score_tuple > best_score_tuple:
+                    best_score_tuple = score_tuple
                     best_algorithm = algo
                     best_model = fitted_model
 
@@ -324,12 +389,16 @@ def train_and_evaluate(
 
             report = {
                 "trained_at": datetime.now(timezone.utc).isoformat(),
+                "model_version": model_version,
                 "silver_base_path": config.silver_base_path,
                 "total_labeled_rows": total_labeled,
+                "class_counts_before_split": class_counts_before_split,
                 "deduplicate_text": deduplicate_text,
                 "deduplication": dedup_stats,
                 "train_rows": train_count,
+                "train_class_counts": train_counts,
                 "test_rows": test_count,
+                "test_class_counts": test_counts,
                 "best_algorithm": best_algorithm,
                 "models": results,
             }
