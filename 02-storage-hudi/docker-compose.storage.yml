@@ -32,9 +32,10 @@ services:
       CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list || exit 1"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 12
+      start_period: 10s
     networks:
       - spam-detection-network
 
@@ -43,6 +44,9 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: il15_storage_hudi_spark
+    depends_on:
+      kafka:
+        condition: service_healthy
     environment:
       DATA_LAKE_ROOT: /workspace/02-storage-hudi/data-lake
       KAFKA_INTERNAL_BROKER: kafka:29092
