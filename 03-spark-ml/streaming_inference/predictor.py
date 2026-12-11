@@ -77,33 +77,64 @@ def _parse_timestamp_col(df: DataFrame, col_name: str) -> Column:
     return F.col(col_name).cast(TimestampType())
 
 
-def _parse_iso_timestamp(value: Any, field_name: str, required: bool) -> datetime | None:
+
+def _parse_iso_timestamp(
+    value: Any,
+    field_name: str,
+    required: bool,
+) -> datetime | None:
     """Parse an ISO 8601 string or datetime into UTC datetime aligned with Module 02 rules."""
     if value is None:
-        return datetime.now(timezone.utc) if required else None
+        if required:
+            raise ValueError(
+                f"Missing required timestamp for field '{field_name}'."
+            )
+        return None
 
     if isinstance(value, datetime):
-        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
 
     if isinstance(value, str):
         cleaned = value.strip()
+
         if not cleaned:
             if required:
-                raise ValueError(f"Invalid empty ISO 8601 timestamp for required field '{field_name}'.")
+                raise ValueError(
+                    f"Invalid empty ISO 8601 timestamp for required field '{field_name}'."
+                )
             return None
+
         try:
-            iso_str = f"{cleaned[:-1]}+00:00" if cleaned.endswith("Z") else cleaned
+            iso_str = (
+                f"{cleaned[:-1]}+00:00"
+                if cleaned.endswith("Z")
+                else cleaned
+            )
             parsed = datetime.fromisoformat(iso_str)
-            return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
+
+            if parsed.tzinfo is None:
+                return parsed.replace(tzinfo=timezone.utc)
+
+            return parsed.astimezone(timezone.utc)
+
         except ValueError as exc:
             if required:
-                raise ValueError(f"Invalid ISO 8601 timestamp for '{field_name}': {value!r}") from exc
-            # Match Module 02 bronze_to_silver behavior: invalid optional event_time -> NULL
+                raise ValueError(
+                    f"Invalid ISO 8601 timestamp for '{field_name}': {value!r}"
+                ) from exc
+
+            # Match Module 02 behavior: invalid optional event_time -> NULL
             return None
 
     if required:
-        raise ValueError(f"Unsupported type for '{field_name}': {type(value).__name__}")
+        raise ValueError(
+            f"Unsupported type for '{field_name}': {type(value).__name__}"
+        )
+
     return None
+
 
 
 def _vector_to_array(col: Column) -> Column:

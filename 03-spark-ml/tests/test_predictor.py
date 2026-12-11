@@ -197,6 +197,23 @@ def test_predict_from_records_iso8601_nulls_and_reload_consistency(spark, tmp_pa
         )
 
 
+def test_predict_from_records_rejects_null_ingestion_time(spark):
+    """Verify required ingestion_time cannot be None."""
+    model = _fit_isolated_test_model(spark)
+
+    record = {
+        "message_id": "missing-ingestion",
+        "source": "sms_spam_collection",
+        "text": "Hello, this is a test message",
+        "ingestion_time": None,
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Missing required timestamp for field 'ingestion_time'",
+    ):
+        predict_from_records(spark, [record], model=model)
+
 def test_predict_messages_parses_string_iso_timestamps_from_dataframe(spark):
     """Verify predict_messages handles Kafka-style StringType ISO 8601 timestamp columns."""
     model = _fit_isolated_test_model(spark)
