@@ -21,7 +21,7 @@ ENV PATH="${JAVA_HOME}/bin:${PATH}"
 WORKDIR /workspace/03-spark-ml
 
 COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm -f /tmp/requirements.txt
+RUN pip install --no-cache-dir --default-timeout=600 --retries=5 -r /tmp/requirements.txt && rm -f /tmp/requirements.txt
 
 # Pre-download Apache Hudi 0.15.0 bundle for Spark 3.5.1 (Scala 2.12) into /opt/ivy2
 # Note: Kafka connector is intentionally omitted until Phase 4 (Kafka integration).

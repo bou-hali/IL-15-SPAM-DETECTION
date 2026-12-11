@@ -115,3 +115,31 @@ def test_pipeline_builder_rejects_invalid_arguments():
 
     with pytest.raises(ValueError, match="strictly positive"):
         build_nlp_feature_stages(vocab_size=0)
+
+
+@pytest.mark.parametrize("algorithm", ["naive_bayes", "logistic_regression"])
+def test_ml_pipeline_fit_and_transform_on_isolated_synthetic_fixture(spark, algorithm):
+    """Verify Pipeline.fit() and PipelineModel.transform() end-to-end on an isolated unit fixture."""
+    rows = [
+        ("win free prize cash urgent", 1.0),
+        ("free entry win cash prize", 1.0),
+        ("urgent prize claim free now", 1.0),
+        ("call free cash prize urgent", 1.0),
+        ("meeting schedule tomorrow office", 0.0),
+        ("attached project schedule review", 0.0),
+        ("lunch meeting tomorrow afternoon", 0.0),
+        ("review project report attached", 0.0),
+    ]
+    df = spark.createDataFrame(rows, schema=["prepared_text", "label_index"])
+
+    pipeline = build_ml_pipeline(algorithm=algorithm, min_df=1.0, vocab_size=500)
+    fitted_model = pipeline.fit(df)
+    scored = fitted_model.transform(df)
+
+    collected = scored.select("prediction", "rawPrediction", "probability").collect()
+    assert len(collected) == 8
+    for row in collected:
+        assert row["prediction"] in (0.0, 1.0)
+        probs = row["probability"].toArray()
+        assert len(probs) == 2
+        assert abs(float(probs[0] + probs[1]) - 1.0) < 1e-6

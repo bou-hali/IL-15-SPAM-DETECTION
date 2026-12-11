@@ -32,7 +32,7 @@ JAVA_17_OPENS_OPTIONS = " ".join(
 def create_spark_session(
     app_name: str = "IL15-Spark-ML",
     master: str | None = None,
-    include_kafka: bool = True,
+    include_kafka: bool = False,
     shuffle_partitions: int = 4,
     extra_configs: dict[str, str] | None = None,
 ) -> SparkSession:

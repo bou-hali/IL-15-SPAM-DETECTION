@@ -26,7 +26,7 @@ Le module `03-spark-ml` constitue le moteur Machine Learning du projet **IL-15-S
 | **Java (JVM)** | OpenJDK `17` (`--add-opens`) | Requis par Spark 3.5.1 et Hudi 0.15.0 |
 | **Apache Spark / PySpark** | `3.5.1` (Scala `2.12`) | Traitement distribué et MLlib |
 | **Apache Hudi** | `0.15.0` (`hudi-spark3.5-bundle_2.12:0.15.0`) | Lecture Silver et écriture Gold ACID |
-| **Python libs** | `pyspark==3.5.1`, `numpy>=1.24.0`, `scikit-learn>=1.3.0`, `python-dotenv>=1.0.0`, `jsonschema>=4.21.0`, `pytest>=7.4.0` | Voir [requirements.txt](requirements.txt) |
+| **Python libs** | `pyspark==3.5.1`, `numpy>=1.24.0,<2.0.0`, `scikit-learn>=1.3.0`, `python-dotenv>=1.0.0`, `jsonschema>=4.21.0`, `pytest>=7.4.0` | Voir [requirements.txt](requirements.txt) |
 
 > **Note Dockerfile** : `/opt/ivy2` pré-cache uniquement `org.apache.hudi:hudi-spark3.5-bundle_2.12:0.15.0` pour le moment. Le connecteur Kafka (`spark-sql-kafka-0-10_2.12:3.5.1`) sera ajouté en Phase 4.
 
