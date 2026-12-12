@@ -1,0 +1,128 @@
+dashboard_title: Spam Detection Dashboard.
+description: null
+css: null
+slug: null
+certified_by: null
+certification_details: null
+published: false
+uuid: e4b366d4-641e-4989-86e9-f6cb0f288c21
+position:
+  DASHBOARD_VERSION_KEY: v2
+  ROOT_ID:
+    children:
+    - GRID_ID
+    id: ROOT_ID
+    type: ROOT
+  GRID_ID:
+    children:
+    - ROW-N-HWHULXJS
+    id: GRID_ID
+    parents:
+    - ROOT_ID
+    type: GRID
+  HEADER_ID:
+    id: HEADER_ID
+    meta:
+      text: Spam Detection Dashboard.
+    type: HEADER
+  ROW-N-HWHULXJS:
+    children:
+    - CHART-TRXMI433
+    - CHART-ZZ5RC4CJ
+    - CHART-KS3WVTAK
+    - CHART-YJ3XYNL8
+    - CHART-BA0SB3H9
+    - CHART-A0ZF19DF
+    id: ROW-N-HWHULXJS
+    meta:
+      '0': ROOT_ID
+      background: BACKGROUND_TRANSPARENT
+    type: ROW
+    parents:
+    - ROOT_ID
+    - GRID_ID
+  CHART-TRXMI433:
+    children: []
+    id: CHART-TRXMI433
+    meta:
+      chartId: 4
+      height: 50
+      sliceName: Model Performance Metrics
+      uuid: 8a37d214-58ac-4e0b-b08d-234085bc5eb9
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-HWHULXJS
+  CHART-ZZ5RC4CJ:
+    children: []
+    id: CHART-ZZ5RC4CJ
+    meta:
+      chartId: 1
+      height: 50
+      sliceName: Spam vs Ham Distribution
+      uuid: b7bd20d8-d379-4a73-9527-f9ba4aef578c
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-HWHULXJS
+  CHART-KS3WVTAK:
+    children: []
+    id: CHART-KS3WVTAK
+    meta:
+      chartId: 3
+      height: 50
+      sliceName: Average Spam Rate
+      uuid: 037b4a4b-ddd3-4660-b9ee-782afc643518
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-HWHULXJS
+  CHART-YJ3XYNL8:
+    children: []
+    id: CHART-YJ3XYNL8
+    meta:
+      chartId: 6
+      height: 50
+      sliceName: Spam Probability Distribution
+      uuid: 9acd3ff1-282f-427e-8c1e-fd8a1b4f3b6f
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-HWHULXJS
+  CHART-BA0SB3H9:
+    children: []
+    id: CHART-BA0SB3H9
+    meta:
+      chartId: 5
+      height: 50
+      sliceName: Potentially Suspicious Senders
+      uuid: 5de0ad80-63d7-4caa-ae7a-21b583222131
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-HWHULXJS
+  CHART-A0ZF19DF:
+    children: []
+    id: CHART-A0ZF19DF
+    meta:
+      chartId: 2
+      height: 50
+      sliceName: Messages by Source
+      uuid: 60180a7b-ac22-4c61-b26f-b07322399057
+      width: 4
+    type: CHART
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-N-HWHULXJS
+version: 1.0.0

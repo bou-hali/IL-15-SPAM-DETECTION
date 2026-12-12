@@ -1,0 +1,45 @@
+slice_name: Potentially Suspicious Senders
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  datasource: 4__table
+  viz_type: table
+  slice_id: 5
+  query_mode: aggregate
+  groupby:
+  - sender
+  - spam_count
+  - total_messages
+  - spam_percentage
+  - last_detected_at
+  time_grain_sqla: P1D
+  temporal_columns_lookup:
+    last_detected_at: true
+    updated_at: true
+  all_columns: []
+  percent_metrics: []
+  adhoc_filters:
+  - clause: WHERE
+    comparator: No filter
+    expressionType: SIMPLE
+    operator: TEMPORAL_RANGE
+    subject: last_detected_at
+  order_by_cols: []
+  row_limit: 100
+  server_page_length: 10
+  order_desc: true
+  table_timestamp_format: smart_date
+  show_cell_bars: true
+  color_pn: true
+  extra_form_data: {}
+  dashboards:
+  - 1
+query_context: '{"datasource":{"id":4,"type":"table"},"force":false,"queries":[{"filters":[{"col":"last_detected_at","op":"TEMPORAL_RANGE","val":"No
+  filter"}],"extras":{"time_grain_sqla":"P1D","having":"","where":""},"applied_time_extras":{},"columns":["sender","spam_count","total_messages","spam_percentage",{"timeGrain":"P1D","columnType":"BASE_AXIS","sqlExpression":"last_detected_at","label":"last_detected_at","expressionType":"SQL"}],"metrics":[],"orderby":[],"annotation_layers":[],"row_limit":100,"series_limit":0,"order_desc":true,"url_params":{},"custom_params":{},"custom_form_data":{},"post_processing":[]}],"form_data":{"datasource":"4__table","viz_type":"table","slice_id":5,"query_mode":"aggregate","groupby":["sender","spam_count","total_messages","spam_percentage","last_detected_at"],"time_grain_sqla":"P1D","temporal_columns_lookup":{"last_detected_at":true,"updated_at":true},"all_columns":[],"percent_metrics":[],"adhoc_filters":[{"clause":"WHERE","comparator":"No
+  filter","expressionType":"SIMPLE","operator":"TEMPORAL_RANGE","subject":"last_detected_at"}],"order_by_cols":[],"row_limit":100,"server_page_length":10,"order_desc":true,"table_timestamp_format":"smart_date","show_cell_bars":true,"color_pn":true,"extra_form_data":{},"dashboards":[1],"force":false,"result_format":"json","result_type":"full"},"result_format":"json","result_type":"full"}'
+cache_timeout: null
+uuid: 5de0ad80-63d7-4caa-ae7a-21b583222131
+version: 1.0.0
+dataset_uuid: 3ca8129a-4b2e-4738-a23e-35ce8a15f207

@@ -1,5 +1,8 @@
 # Dépendances pour le module 01-ingestion-kafka
+
+
 confluent-kafka>=2.3.0
 pydantic>=2.5.0
+jsonschema>=4.21.0
 python-dotenv>=1.0.0
 pytest>=7.4.0
