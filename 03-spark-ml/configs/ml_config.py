@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -103,6 +104,30 @@ class MLConfig:
     archive_max_commits: int
 
 
+_logger = logging.getLogger(__name__)
+
+
+def _resolve_persistent_checkpoint_dir(data_lake_root: str, use_override: bool) -> str:
+    """Resolve a persistent checkpoint directory, refusing ephemeral /tmp paths from .env."""
+    default_persistent = f"{data_lake_root}/checkpoints/spark_ml_streaming"
+    if use_override:
+        return default_persistent
+
+    env_checkpoint = os.getenv("SPARK_CHECKPOINT_DIR")
+    if not env_checkpoint:
+        return default_persistent
+
+    normalized = env_checkpoint.strip().replace("\\", "/")
+    if normalized == "/tmp" or normalized.startswith("/tmp/"):
+        _logger.warning(
+            "Ignoring ephemeral SPARK_CHECKPOINT_DIR='%s'; using persistent path '%s'.",
+            env_checkpoint,
+            default_persistent,
+        )
+        return default_persistent
+    return env_checkpoint
+
+
 def get_ml_config(data_lake_root_override: str | None = None) -> MLConfig:
     """Build an MLConfig instance from environment variables and project defaults."""
     fallback_local_root = str(REPO_ROOT / "02-storage-hudi" / "data-lake")
@@ -143,7 +168,7 @@ def get_ml_config(data_lake_root_override: str | None = None) -> MLConfig:
             "SPARK_ML_METRICS_PATH",
             str(MODULE_ROOT / "models" / "metrics.json"),
         ),
-        checkpoint_dir=_lake_path("SPARK_CHECKPOINT_DIR", "checkpoints/spark_ml_streaming"),
+        checkpoint_dir=_resolve_persistent_checkpoint_dir(data_lake_root, use_override),
         kafka_bootstrap_servers=kafka_bootstrap,
         kafka_topic_messages=os.getenv("KAFKA_TOPIC_MESSAGES", "messages"),
         kafka_consumer_group=os.getenv("KAFKA_CONSUMER_GROUP_SPARK", "spark-streaming-group"),

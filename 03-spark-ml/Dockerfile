@@ -21,7 +21,7 @@ ENV PATH="${JAVA_HOME}/bin:${PATH}"
 WORKDIR /workspace/03-spark-ml
 
 COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm -f /tmp/requirements.txt
+RUN pip install --no-cache-dir --default-timeout=600 --retries=5 -r /tmp/requirements.txt && rm -f /tmp/requirements.txt
 
 
 # Pre-download Apache Hudi 0.15.0 + Spark Kafka Connector 3.5.1
