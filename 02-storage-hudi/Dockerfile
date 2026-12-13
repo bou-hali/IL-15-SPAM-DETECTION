@@ -20,7 +20,13 @@ ENV PATH="${JAVA_HOME}/bin:${PATH}"
 WORKDIR /workspace/02-storage-hudi
 
 COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm -f /tmp/requirements.txt
+COPY pyspark-3.5.1.tar.gz /tmp/pyspark-3.5.1.tar.gz
+
+RUN echo "dd6569e547365eadc4f887bf57f153e4d582a68c4b490de475d55b9981664910  /tmp/pyspark-3.5.1.tar.gz" | sha256sum -c - \
+    && pip install --no-cache-dir /tmp/pyspark-3.5.1.tar.gz \
+    && grep -v '^pyspark==' /tmp/requirements.txt > /tmp/requirements-rest.txt \
+    && pip install --no-cache-dir --default-timeout=1000 --retries 10 -r /tmp/requirements-rest.txt \
+    && rm -f /tmp/requirements.txt /tmp/requirements-rest.txt /tmp/pyspark-3.5.1.tar.gz
 
 # Pre-download Hudi 0.15.0 + Spark-Kafka 3.5.1 Maven JARs into /opt/ivy2
 RUN mkdir -p /opt/ivy2 && python3 -c "\

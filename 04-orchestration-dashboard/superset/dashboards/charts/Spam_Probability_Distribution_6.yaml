@@ -1,0 +1,31 @@
+slice_name: Spam Probability Distribution
+description: null
+certified_by: null
+certification_details: null
+viz_type: histogram
+params:
+  datasource: 1__table
+  viz_type: histogram
+  all_columns_x:
+  - spam_probability
+  adhoc_filters:
+  - clause: WHERE
+    subject: predicted_at
+    operator: TEMPORAL_RANGE
+    comparator: No filter
+    expressionType: SIMPLE
+  row_limit: 10000
+  groupby: []
+  color_scheme: supersetColors
+  link_length: '10'
+  show_legend: true
+  extra_form_data: {}
+  dashboards:
+  - 1
+query_context: '{"datasource":{"id":1,"type":"table"},"force":false,"queries":[{"filters":[{"col":"predicted_at","op":"TEMPORAL_RANGE","val":"No
+  filter"}],"extras":{"having":"","where":""},"applied_time_extras":{},"columns":[],"metrics":[],"annotation_layers":[],"row_limit":10000,"series_limit":0,"order_desc":true,"url_params":{},"custom_params":{},"custom_form_data":{}}],"form_data":{"datasource":"1__table","viz_type":"histogram","all_columns_x":["spam_probability"],"adhoc_filters":[{"clause":"WHERE","subject":"predicted_at","operator":"TEMPORAL_RANGE","comparator":"No
+  filter","expressionType":"SIMPLE"}],"row_limit":10000,"groupby":[],"color_scheme":"supersetColors","link_length":"10","show_legend":true,"extra_form_data":{},"dashboards":[1],"force":false,"result_format":"json","result_type":"full"},"result_format":"json","result_type":"full"}'
+cache_timeout: null
+uuid: 9acd3ff1-282f-427e-8c1e-fd8a1b4f3b6f
+version: 1.0.0
+dataset_uuid: baaf1de7-1844-46e2-a5f6-f47db3ac290f

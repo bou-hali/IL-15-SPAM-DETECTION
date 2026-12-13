@@ -60,6 +60,7 @@ def extract_email_body(parsed_msg):
 
 
 def parse_email_date(raw_date):
+
     if not raw_date:
         return None
     try:
@@ -72,6 +73,15 @@ def parse_email_date(raw_date):
 
 
 def send_to_kafka(producer, topic, message_obj):
+
+    payload = message_obj.model_dump_json().encode("utf-8")
+    key = message_obj.message_id.encode("utf-8")
+    producer.produce(topic=topic, key=key, value=payload)
+    producer.poll(0)
+
+
+def ingest_sms(producer, config, limit=50):
+
     payload = message_obj.model_dump_json().encode("utf-8")
     key = message_obj.message_id.encode("utf-8")
     while True:
@@ -127,6 +137,8 @@ def ingest_sms(producer, config, limit=None):
 
     print(f"{sent} messages SMS envoyés vers Kafka.")
     return sent
+
+def ingest_enron(producer, config, limit=50):
 
 
 def ingest_enron(producer, config, limit=None):

@@ -1,0 +1,50 @@
+slice_name: Average Spam Rate
+description: null
+certified_by: null
+certification_details: null
+viz_type: bar
+params:
+  datasource: 2__table
+  viz_type: bar
+  granularity_sqla: prediction_date
+  time_grain_sqla: P1D
+  time_range: No filter
+  metrics:
+  - aggregate: null
+    column: null
+    datasourceWarning: false
+    expressionType: SQL
+    hasCustomLabel: false
+    label: AVG(spam_percentage)
+    optionName: metric_1xrq4aizbxg_nlrl3234j9d
+    sqlExpression: AVG(spam_percentage)
+  adhoc_filters: []
+  groupby: []
+  timeseries_limit_metric: []
+  row_limit: 10000
+  color_scheme: supersetColors
+  show_brush: auto
+  show_legend: true
+  rich_tooltip: true
+  line_interpolation: linear
+  bottom_margin: auto
+  x_ticks_layout: auto
+  x_axis_format: smart_date
+  left_margin: auto
+  y_axis_format: SMART_NUMBER
+  y_axis_bounds:
+  - null
+  - null
+  rolling_type: None
+  comparison_type: values
+  annotation_layers: []
+  extra_form_data: {}
+  dashboards:
+  - 1
+query_context: '{"datasource":{"id":2,"type":"table"},"force":false,"queries":[{"time_range":"No
+  filter","granularity":"prediction_date","filters":[],"extras":{"time_grain_sqla":"P1D","having":"","where":""},"applied_time_extras":{},"columns":[],"metrics":[{"aggregate":null,"column":null,"datasourceWarning":false,"expressionType":"SQL","hasCustomLabel":false,"label":"AVG(spam_percentage)","optionName":"metric_1xrq4aizbxg_nlrl3234j9d","sqlExpression":"AVG(spam_percentage)"}],"annotation_layers":[],"row_limit":10000,"series_limit":0,"series_limit_metric":[],"order_desc":true,"url_params":{},"custom_params":{},"custom_form_data":{}}],"form_data":{"datasource":"2__table","viz_type":"bar","granularity_sqla":"prediction_date","time_grain_sqla":"P1D","time_range":"No
+  filter","metrics":[{"aggregate":null,"column":null,"datasourceWarning":false,"expressionType":"SQL","hasCustomLabel":false,"label":"AVG(spam_percentage)","optionName":"metric_1xrq4aizbxg_nlrl3234j9d","sqlExpression":"AVG(spam_percentage)"}],"adhoc_filters":[],"groupby":[],"timeseries_limit_metric":[],"row_limit":10000,"color_scheme":"supersetColors","show_brush":"auto","show_legend":true,"rich_tooltip":true,"line_interpolation":"linear","bottom_margin":"auto","x_ticks_layout":"auto","x_axis_format":"smart_date","left_margin":"auto","y_axis_format":"SMART_NUMBER","y_axis_bounds":[null,null],"rolling_type":"None","comparison_type":"values","annotation_layers":[],"extra_form_data":{},"dashboards":[1],"force":false,"result_format":"json","result_type":"full"},"result_format":"json","result_type":"full"}'
+cache_timeout: null
+uuid: 037b4a4b-ddd3-4660-b9ee-782afc643518
+version: 1.0.0
+dataset_uuid: a5bf8b19-e67e-439e-b4a7-8d65d622fe37
