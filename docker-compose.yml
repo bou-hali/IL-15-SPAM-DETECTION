@@ -6,10 +6,13 @@ networks:
 volumes:
   kafka_data:
   postgres_data:
-  minio_data:
+  airflow_logs:
   superset_home:
 
 services:
+  # ============================================================================
+  # 1. INGESTION - Apache Kafka & Kafka UI (Module 01)
+  # ============================================================================
   kafka:
     image: apache/kafka:latest
     container_name: spam_detection_kafka
@@ -44,5 +47,170 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
     depends_on:
       - kafka
+    networks:
+      - spam-detection-network
+
+  # ============================================================================
+  # 2. DATA LAKE & LAKEHOUSE HUDI - Bronze / Silver / Gold (Module 02)
+  # ============================================================================
+  hudi-spark:
+    build:
+      context: ./02-storage-hudi
+      dockerfile: Dockerfile
+    container_name: il15_storage_hudi_spark
+    depends_on:
+      - kafka
+    environment:
+      DATA_LAKE_ROOT: /workspace/02-storage-hudi/data-lake
+      KAFKA_INTERNAL_BROKER: kafka:29092
+      KAFKA_TOPIC_MESSAGES: messages
+      KAFKA_CONSUMER_GROUP_HUDI: hudi-storage-group
+      KAFKA_AUTO_OFFSET_RESET: earliest
+      HUDI_BASE_PATH: /workspace/02-storage-hudi/data-lake/bronze/messages
+      HUDI_TABLE_NAME: bronze_messages
+      HUDI_STORAGE_TYPE: COPY_ON_WRITE
+      HUDI_RECORD_KEY_FIELD: message_id
+      HUDI_PARTITION_FIELD: source
+      HUDI_PRECOMBINE_FIELD: ingestion_time
+      SPARK_MASTER: local[*]
+      SPARK_LOG_LEVEL: WARN
+      SPARK_UI_ENABLED: "false"
+    volumes:
+      - ./02-storage-hudi:/workspace/02-storage-hudi
+      - ./docs/schemas:/workspace/docs/schemas:ro
+    networks:
+      - spam-detection-network
+    tty: true
+    stdin_open: true
+
+  # ============================================================================
+  # 3. TRAITEMENT & MACHINE LEARNING - Spark MLlib (Module 03)
+  # ============================================================================
+  spark-ml:
+    build:
+      context: ./03-spark-ml
+      dockerfile: Dockerfile
+    container_name: il15_spark_ml
+    depends_on:
+      - kafka
+      - hudi-spark
+    environment:
+      DATA_LAKE_ROOT: /opt/data-lake
+      HUDI_SILVER_BASE_PATH: /opt/data-lake/silver/messages
+      HUDI_SILVER_TABLE_NAME: silver_messages
+      HUDI_GOLD_PREDICTIONS_BASE_PATH: /opt/data-lake/gold/ml_predictions
+      HUDI_GOLD_PREDICTIONS_TABLE_NAME: gold_ml_predictions
+      SPARK_ML_MODEL_PATH: /workspace/03-spark-ml/models/spam_classifier_pipeline
+      SPARK_ML_METRICS_PATH: /workspace/03-spark-ml/models/metrics.json
+      SPARK_CHECKPOINT_DIR: /opt/data-lake/checkpoints/spark_ml_streaming
+      KAFKA_INTERNAL_BROKER: kafka:29092
+      KAFKA_TOPIC_MESSAGES: messages
+      KAFKA_CONSUMER_GROUP_SPARK: spark-streaming-group
+      SPARK_MASTER: local[*]
+      SPARK_LOG_LEVEL: WARN
+      SPARK_UI_ENABLED: "false"
+    volumes:
+      - ./03-spark-ml:/workspace/03-spark-ml
+      - ./02-storage-hudi/data-lake:/opt/data-lake
+      - ./docs/schemas:/workspace/docs/schemas:ro
+    networks:
+      - spam-detection-network
+    tty: true
+    stdin_open: true
+
+  # ============================================================================
+  # 4. ORCHESTRATION & TABLEAU DE BORD - Airflow & Superset (Module 04)
+  # ============================================================================
+  postgres:
+    image: postgres:15
+    container_name: il15_postgres
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./04-orchestration-dashboard/init-db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 10
+    networks:
+      - spam-detection-network
+
+  airflow:
+    image: apache/airflow:2.10.5
+    container_name: il15_airflow
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    ports:
+      - "8082:8080"
+    volumes:
+      - ./04-orchestration-dashboard/airflow/dags:/opt/airflow/dags
+      - ./04-orchestration-dashboard/airflow/plugins:/opt/airflow/plugins
+      - airflow_logs:/opt/airflow/logs
+      - ./02-storage-hudi/data-lake:/opt/data-lake:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    command:
+      - bash
+      - -c
+      - |
+        airflow db migrate
+        airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com || true
+        airflow scheduler &
+        exec airflow webserver
+    networks:
+      - spam-detection-network
+
+  superset:
+    build: ./04-orchestration-dashboard/superset
+    container_name: il15_superset
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SUPERSET_SECRET_KEY: "change-me-en-prod-0123456789abcdef"
+    ports:
+      - "8088:8088"
+    volumes:
+      - superset_home:/app/superset_home
+    command:
+      - bash
+      - -c
+      - |
+        superset db upgrade
+        superset fab create-admin --username admin --firstname Admin --lastname User --email admin@example.com --password admin || true
+        superset init
+        superset run -h 0.0.0.0 -p 8088
+    networks:
+      - spam-detection-network
+
+  hudi-sync:
+    build:
+      context: ./04-orchestration-dashboard/hudi-sync
+      dockerfile: Dockerfile
+    image: il15-hudi-sync:latest
+    container_name: il15_hudi_sync
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: spam_metrics
+      DB_USER: airflow
+      DB_PASSWORD: airflow
+    volumes:
+      - ./02-storage-hudi:/workspace/02-storage-hudi:ro
+      - ./02-storage-hudi/data-lake:/opt/data-lake:ro
+      - ./03-spark-ml:/workspace/03-spark-ml:ro
+    command: ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
     networks:
       - spam-detection-network
