@@ -11,6 +11,7 @@ from typing import Any, Dict, Tuple
 
 from pyspark.ml import PipelineModel
 from pyspark.ml.evaluation import BinaryClassificationEvaluator, MulticlassClassificationEvaluator
+from pyspark.ml.tuning import CrossValidator, ParamGridBuilder
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
@@ -244,10 +245,15 @@ def evaluate_predictions(
             "weighted_f1": round(float(weighted_f1_eval.evaluate(predictions_df)), 4),
         }
 
-        if "rawPrediction" in predictions_df.columns and (tp + fn) > 0 and (tn + fp) > 0:
+        auc_col = (
+            "probability"
+            if "probability" in predictions_df.columns
+            else ("rawPrediction" if "rawPrediction" in predictions_df.columns else None)
+        )
+        if auc_col is not None and (tp + fn) > 0 and (tn + fp) > 0:
             auc_eval = BinaryClassificationEvaluator(
                 labelCol=label_col,
-                rawPredictionCol="rawPrediction",
+                rawPredictionCol=auc_col,
                 metricName="areaUnderROC",
             )
             metrics["roc_auc"] = round(float(auc_eval.evaluate(predictions_df)), 4)
@@ -292,10 +298,13 @@ def load_model(model_path: str) -> PipelineModel:
     return PipelineModel.load(str(target))
 
 
+DEFAULT_ALGORITHMS: Tuple[ClassifierAlgorithm, ...] = ("naive_bayes", "logistic_regression")
+
+
 def train_and_evaluate(
     spark: SparkSession,
     config: MLConfig,
-    algorithms: Tuple[ClassifierAlgorithm, ...] = SUPPORTED_ALGORITHMS,
+    algorithms: Tuple[ClassifierAlgorithm, ...] = DEFAULT_ALGORITHMS,
     train_ratio: float = 0.8,
     seed: int = 42,
     include_subject: bool = True,
@@ -306,6 +315,7 @@ def train_and_evaluate(
     vectorizer_type: VectorizerType = "count_vectorizer",
     use_idf: bool = True,
     model_version: str = "v1",
+    cv_folds: int = 0,
 ) -> Dict[str, Any]:
     """Load labeled Silver Hudi data, validate classes, split, train, evaluate, and save."""
     silver_df = read_silver_hudi(spark, config.silver_base_path)
@@ -372,13 +382,41 @@ def train_and_evaluate(
                 fitted_model = pipeline.fit(train_df)
                 preds_df = fitted_model.transform(test_df)
                 eval_metrics = evaluate_predictions(preds_df)
+
+                if cv_folds and cv_folds >= 2:
+                    cv_eval = MulticlassClassificationEvaluator(
+                        labelCol="label_index",
+                        predictionCol="prediction",
+                        metricName="f1",
+                    )
+                    cv = CrossValidator(
+                        estimator=pipeline,
+                        estimatorParamMaps=ParamGridBuilder().build(),
+                        evaluator=cv_eval,
+                        numFolds=cv_folds,
+                        seed=seed,
+                    )
+                    cv_model = cv.fit(train_df)
+                    cv_scores = [float(m) for m in cv_model.avgMetrics]
+                    # Compute per-fold variance if available via subModels/avgMetrics
+                    eval_metrics["cv_folds"] = cv_folds
+                    eval_metrics["cv_f1_mean"] = round(cv_scores[0], 4) if cv_scores else None
+
                 results[algo] = eval_metrics
 
-                score_tuple = (
-                    float(eval_metrics["f1_score"]),
-                    float(eval_metrics.get("roc_auc") or 0.0),
-                    float(eval_metrics["accuracy"]),
-                )
+                if cv_folds and cv_folds >= 2 and eval_metrics.get("cv_f1_mean") is not None:
+                    # Select best model strictly from training-set CV (never from held-out test_df)
+                    score_tuple = (
+                        float(eval_metrics["cv_f1_mean"]),
+                        0.0,
+                        0.0,
+                    )
+                else:
+                    score_tuple = (
+                        float(eval_metrics["f1_score"]),
+                        float(eval_metrics.get("roc_auc") or 0.0),
+                        float(eval_metrics["accuracy"]),
+                    )
                 if score_tuple > best_score_tuple:
                     best_score_tuple = score_tuple
                     best_algorithm = algo
@@ -400,6 +438,7 @@ def train_and_evaluate(
                 "test_rows": test_count,
                 "test_class_counts": test_counts,
                 "best_algorithm": best_algorithm,
+                "selection_criterion": "cv_f1_mean" if (cv_folds and cv_folds >= 2) else "test_f1_score",
                 "models": results,
             }
             saved = save_model(
@@ -429,6 +468,19 @@ def main() -> None:
         action="store_true",
         help="Disable exact normalized-text deduplication before Train/Test split.",
     )
+    parser.add_argument(
+        "--algorithms",
+        nargs="+",
+        default=list(DEFAULT_ALGORITHMS),
+        choices=list(SUPPORTED_ALGORITHMS),
+        help="Algorithms to train and compare.",
+    )
+    parser.add_argument(
+        "--cv-folds",
+        type=int,
+        default=0,
+        help="Optional number of cross-validation folds on training split (e.g. 5).",
+    )
     args = parser.parse_args()
 
     cfg = get_ml_config(args.data_lake_root)
@@ -437,9 +489,11 @@ def main() -> None:
         report = train_and_evaluate(
             spark=spark,
             config=cfg,
+            algorithms=tuple(args.algorithms),
             train_ratio=args.train_ratio,
             seed=args.seed,
             deduplicate_text=not args.no_deduplicate_text,
+            cv_folds=args.cv_folds,
         )
         print(json.dumps(report, indent=2, ensure_ascii=False))
     except (FileNotFoundError, ValueError) as exc:

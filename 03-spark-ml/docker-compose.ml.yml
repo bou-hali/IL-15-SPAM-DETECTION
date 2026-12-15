@@ -28,7 +28,7 @@ services:
       KAFKA_INTERNAL_BROKER: kafka:29092
       KAFKA_TOPIC_MESSAGES: messages
       KAFKA_CONSUMER_GROUP_SPARK: spark-streaming-group
-      SPARK_MASTER: local[*]
+      SPARK_MASTER: ${SPARK_MASTER:-local[2]}
       SPARK_LOG_LEVEL: WARN
       SPARK_UI_ENABLED: "false"
     volumes:
