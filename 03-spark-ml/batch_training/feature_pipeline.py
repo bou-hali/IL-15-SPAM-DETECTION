@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import List, Literal
 
 from pyspark.ml import Pipeline
-from pyspark.ml.classification import LogisticRegression, NaiveBayes
+from pyspark.ml.classification import LinearSVC, LogisticRegression, NaiveBayes
 from pyspark.ml.feature import (
     CountVectorizer,
     HashingTF,
@@ -19,11 +19,11 @@ from pyspark.sql import functions as F
 
 TokenizerType = Literal["regex", "whitespace"]
 VectorizerType = Literal["count_vectorizer", "hashing_tf"]
-ClassifierAlgorithm = Literal["naive_bayes", "logistic_regression"]
+ClassifierAlgorithm = Literal["naive_bayes", "logistic_regression", "linear_svm"]
 
 SUPPORTED_TOKENIZERS = ("regex", "whitespace")
 SUPPORTED_VECTORIZERS = ("count_vectorizer", "hashing_tf")
-SUPPORTED_ALGORITHMS = ("naive_bayes", "logistic_regression")
+SUPPORTED_ALGORITHMS = ("naive_bayes", "logistic_regression", "linear_svm")
 
 
 def prepare_text_column(
@@ -144,6 +144,16 @@ def build_classifier(
             probabilityCol="probability",
             smoothing=smoothing,
             modelType="multinomial",
+        )
+
+    if algorithm == "linear_svm":
+        return LinearSVC(
+            featuresCol=features_col,
+            labelCol=label_col,
+            predictionCol="prediction",
+            rawPredictionCol="rawPrediction",
+            maxIter=min(max_iter, 15),
+            regParam=reg_param,
         )
 
     return LogisticRegression(

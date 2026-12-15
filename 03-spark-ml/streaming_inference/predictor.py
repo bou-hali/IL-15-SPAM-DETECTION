@@ -205,9 +205,14 @@ def format_predictions_for_gold(
     model_version: str = "v1",
 ) -> DataFrame:
     """Map Spark MLlib prediction & probability columns into GOLD_PREDICTIONS_SCHEMA."""
-    probs = _vector_to_array(F.col("probability"))
-    ham_prob = probs.getItem(0).cast(DoubleType())
-    spam_prob = probs.getItem(1).cast(DoubleType())
+    if "probability" in scored_df.columns:
+        probs = _vector_to_array(F.col("probability"))
+        ham_prob = probs.getItem(0).cast(DoubleType())
+        spam_prob = probs.getItem(1).cast(DoubleType())
+    else:
+        raw_arr = _vector_to_array(F.col("rawPrediction"))
+        spam_prob = (F.lit(1.0) / (F.lit(1.0) + F.exp(-raw_arr.getItem(1)))).cast(DoubleType())
+        ham_prob = (F.lit(1.0) - spam_prob).cast(DoubleType())
     pred_int = F.col("prediction").cast(IntegerType())
 
     formatted = (

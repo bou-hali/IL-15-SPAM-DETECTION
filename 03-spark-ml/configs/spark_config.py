@@ -45,8 +45,9 @@ def create_spark_session(
         master
         or os.getenv("SPARK_MASTER")
         or os.getenv("SPARK_MASTER_URL")
-        or "local[*]"
+        or "local[2]"
     )
+    network_timeout = os.getenv("SPARK_NETWORK_TIMEOUT", "300s")
 
     builder = (
         SparkSession.builder.appName(app_name)
@@ -63,8 +64,25 @@ def create_spark_session(
         .config("spark.executor.extraJavaOptions", JAVA_17_OPENS_OPTIONS)
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.shuffle.partitions", str(shuffle_partitions))
+        .config("spark.network.timeout", network_timeout)
         .config("spark.ui.enabled", os.getenv("SPARK_UI_ENABLED", "false"))
     )
+
+    if spark_master.startswith("local"):
+        # Local mode runs driver and executor in the same JVM/container; bind to loopback
+        # to avoid Netty timeouts on Docker bridge interfaces.
+        builder = builder.config(
+            "spark.driver.host", os.getenv("SPARK_DRIVER_HOST", "127.0.0.1")
+        ).config(
+            "spark.driver.bindAddress", os.getenv("SPARK_DRIVER_BIND_ADDRESS", "127.0.0.1")
+        )
+    else:
+        if os.getenv("SPARK_DRIVER_HOST"):
+            builder = builder.config("spark.driver.host", os.getenv("SPARK_DRIVER_HOST"))
+        if os.getenv("SPARK_DRIVER_BIND_ADDRESS"):
+            builder = builder.config(
+                "spark.driver.bindAddress", os.getenv("SPARK_DRIVER_BIND_ADDRESS")
+            )
 
     ivy_cache = os.getenv("SPARK_IVY_DIR") or (
         "/opt/ivy2" if Path("/opt/ivy2").exists() else None
