@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 from email.header import decode_header
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from confluent_kafka import KafkaException, Producer
 
-from confluent_kafka import Producer
 from pydantic import ValidationError
 
 from config.ingestion_config import get_ingestion_config
@@ -145,19 +145,19 @@ def ingest_enron(producer, config, limit=None):
             body = extract_email_body(parsed)
 
             try:
-                msg = SpamDetectionMessage(
-                    source="enron_email_dataset",
-                    sender=decode_mime_header(parsed.get("From")),
-                    recipient=decode_mime_header(parsed.get("To")),
-                    subject=decode_mime_header(parsed.get("Subject")),
-                    text=body,
-                    label=None,
-                    event_time=parse_email_date(parsed.get("Date")),
-                )
-                send_to_kafka(producer, config.kafka_topic_messages, msg)
-                sent += 1
-            except ValidationError as err:
-                write_to_dlq(config.dlq_dir, "enron_email_dataset", {"file": row.get("file")}, err)
+              msg = SpamDetectionMessage(
+                 source="enron_email_dataset",
+                 sender=decode_mime_header(parsed.get("From")),
+                 recipient=decode_mime_header(parsed.get("To")),
+                 subject=decode_mime_header(parsed.get("Subject")),
+                 text=body,
+                 label=None,
+                 event_time=parse_email_date(parsed.get("Date")),
+              )
+              send_to_kafka(producer, config.kafka_topic_messages, msg)
+              sent += 1
+            except (ValidationError, KafkaException) as err:
+             write_to_dlq(config.dlq_dir, "enron_email_dataset", {"file": row.get("file")}, err)
 
     print(f"{sent} emails Enron envoyés vers Kafka.")
     return sent
