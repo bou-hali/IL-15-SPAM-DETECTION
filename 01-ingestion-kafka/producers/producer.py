@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from email.header import decode_header
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+
 from confluent_kafka import Producer
 from pydantic import ValidationError
 
@@ -29,6 +30,18 @@ def write_to_dlq(dlq_dir, source, raw_data, error_reason):
     }
     with open(dlq_file, mode="a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def send_to_kafka(producer, topic, message_obj):
+    payload = message_obj.model_dump_json().encode("utf-8")
+    key = message_obj.message_id.encode("utf-8")
+    while True:
+        try:
+            producer.produce(topic=topic, key=key, value=payload, callback=delivery_report)
+            producer.poll(0)
+            break
+        except BufferError:
+            producer.poll(1.0)
 
 
 def decode_mime_header(raw_header):
@@ -60,7 +73,6 @@ def extract_email_body(parsed_msg):
 
 
 def parse_email_date(raw_date):
-
     if not raw_date:
         return None
     try:
@@ -70,27 +82,6 @@ def parse_email_date(raw_date):
         return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     except Exception:
         return None
-
-
-def send_to_kafka(producer, topic, message_obj):
-
-    payload = message_obj.model_dump_json().encode("utf-8")
-    key = message_obj.message_id.encode("utf-8")
-    producer.produce(topic=topic, key=key, value=payload)
-    producer.poll(0)
-
-
-def ingest_sms(producer, config, limit=50):
-
-    payload = message_obj.model_dump_json().encode("utf-8")
-    key = message_obj.message_id.encode("utf-8")
-    while True:
-        try:
-            producer.produce(topic=topic, key=key, value=payload, callback=delivery_report)
-            producer.poll(0)
-            break
-        except BufferError:
-            producer.poll(1.0)
 
 
 def open_text_with_encoding(file_path):
@@ -137,8 +128,6 @@ def ingest_sms(producer, config, limit=None):
 
     print(f"{sent} messages SMS envoyés vers Kafka.")
     return sent
-
-def ingest_enron(producer, config, limit=50):
 
 
 def ingest_enron(producer, config, limit=None):
